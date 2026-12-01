@@ -35,7 +35,7 @@ jobs:
       - run: |
           gh extension install github/gh-actions-lock
           gh actions-lock --verify
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
 
       - name: Install calibre on Ubuntu
         if: matrix.os == 'ubuntu-latest'

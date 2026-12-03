@@ -52,6 +52,7 @@ prefs.defaults["gloss_lang"] = "en"
 prefs.defaults["use_wiktionary_for_kindle"] = False
 prefs.defaults["show_change_kindle_ww_lang_warning"] = True
 prefs.defaults["custom_entity_only"] = False
+prefs.defaults["skip_book_settings_prompt"] = False
 prefs.defaults["preview_x_ray"] = False
 for code in load_languages_data(get_plugin_path(), False):
     prefs.defaults[f"{code}_wiktionary_difficulty_limit"] = 5
@@ -121,6 +122,12 @@ class ConfigWidget(QWidget):
         self.custom_entity_only.setChecked(prefs["custom_entity_only"])
         vl.addWidget(self.custom_entity_only)
 
+        self.skip_book_settings_prompt = QCheckBox(
+            _("Skip Book settings prompt when generating X-Ray")
+        )
+        self.skip_book_settings_prompt.setChecked(prefs["skip_book_settings_prompt"])
+        vl.addWidget(self.skip_book_settings_prompt)
+
         self.preview_x_ray = QCheckBox(_("Preview X-Ray entities"))
         self.preview_x_ray.setChecked(prefs["preview_x_ray"])
         vl.addWidget(self.preview_x_ray)
@@ -151,6 +158,7 @@ class ConfigWidget(QWidget):
         prefs["zh_wiki_variant"] = self.zh_wiki_box.currentData()
         prefs["minimal_x_ray_count"] = self.minimal_x_ray_count.value()
         prefs["custom_entity_only"] = self.custom_entity_only.isChecked()
+        prefs["skip_book_settings_prompt"] = self.skip_book_settings_prompt.isChecked()
         prefs["preview_x_ray"] = self.preview_x_ray.isChecked()
 
     def open_format_order_dialog(self):

@@ -120,17 +120,18 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
     show_book_settings = not (
         prefs["skip_book_settings_prompt"] or prefs["custom_entity_only"]
     )
+    warn_unsupported_ww = create_ww
 
     for md_result in get_metadata_of_selected_books(gui, True):
+        book_create_x = create_x and md_result.support_x_ray
         for book_fmt, book_path, support_ww in zip(
             md_result.book_fmts, md_result.book_paths, md_result.support_ww_list
         ):
-            if create_ww and not support_ww:
-                create_ww = False
+            book_create_ww = create_ww and support_ww
+            if warn_unsupported_ww and not support_ww:
+                warn_unsupported_ww = False
                 unsupported_ww_lang_dialog()
-            if create_x and not md_result.support_x_ray:
-                create_x = False
-            if not create_ww and not create_x:
+            if not book_create_ww and not book_create_x:
                 continue
 
             title = (
@@ -140,9 +141,9 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
             )
             notif = []
             book_settings = {}
-            if create_ww:
+            if book_create_ww:
                 notif.append(_("Word Wise"))
-            if create_x:
+            if book_create_x:
                 notif.append("X-Ray")
                 config_path = get_book_settings_path(Path(book_path))
                 if (
@@ -162,8 +163,8 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
                 mi=md_result.mi,
                 book_fmt=book_fmt,
                 book_lang=md_result.book_lang,
-                create_ww=create_ww,
-                create_x=create_x,
+                create_ww=book_create_ww,
+                create_x=book_create_x,
                 book_settings=book_settings,
             )
             job = ThreadedJob(

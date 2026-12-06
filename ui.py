@@ -59,7 +59,7 @@ class WordDumb(InterfaceAction):
             "Book settings",
             _("Book settings"),
             icon=QIcon.ic("polish.png"),
-            triggered=partial(open_selected_book_settings_dialog, self.gui),
+            triggered=partial(open_selected_books_settings_dialogs, self.gui),
         )
         self.create_menu_action(
             self.menu,
@@ -225,7 +225,7 @@ def open_book_settings_dialog(gui: Any, config_path: Path) -> None:
         settings_dlg.save()
 
 
-def open_selected_book_settings_dialog(gui: Any) -> None:
+def open_selected_books_settings_dialogs(gui: Any) -> None:
     for md_result in get_metadata_of_selected_books(gui, False):
         open_book_settings_dialog(
             gui, get_book_settings_path(Path(md_result.book_paths[0]))

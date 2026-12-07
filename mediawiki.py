@@ -387,7 +387,7 @@ class MediaWiki:
             if self.has_extracts_api and len(pending_entities) == MEDIAWIKI_API_EXLIMIT:
                 self.query_extracts_api(pending_entities)
                 pending_entities.clear()
-            elif not self.has_cache(entity):
+            if not self.has_cache(entity):
                 if redirect_data := self.get_redirect_section(entity):
                     redirect_to, redirect_fragment = redirect_data
                     self.get_section_text(
@@ -537,12 +537,11 @@ def query_wikidata(
         item_id = mediawiki_cache.wikidata_item_id
         if wikidata.has_cache(item_id):
             continue
+        pending_item_ids.append(item_id)
         if len(pending_item_ids) == MEDIAWIKI_API_EXLIMIT:
             wikidata.query(pending_item_ids)
             pending_item_ids.clear()
-        else:
-            pending_item_ids.append(item_id)
-    if len(pending_item_ids):
+    if pending_item_ids:
         wikidata.query(pending_item_ids)
 
 

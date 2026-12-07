@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -13,6 +13,7 @@ from .custom_x_ray import CustomXRayDialog
 from .error_dialogs import job_failed, unsupported_ww_lang_dialog
 from .metadata import MetaDataResult, check_metadata
 from .parse_job import ParseJobData, do_job
+from .send_batch import SendBatch
 from .send_file import SendFile, device_connected
 from .utils import donate, get_book_settings_path
 
@@ -32,18 +33,19 @@ class WordDumb(InterfaceAction):
         self.qaction.setIcon(get_icons("starfish.svg", "WordDumb"))  # type: ignore
         self.menu = self.qaction.menu()
 
-        self.qaction.triggered.connect(partial(run, self.gui, True, True))
+        self.batch = SendBatch(self.gui)
+        self.qaction.triggered.connect(partial(run, self.gui, True, True, self.batch))
         self.create_menu_action(
             self.menu,
             "Word Wise",
             _("Create Word Wise"),
-            triggered=partial(run, self.gui, True, False),
+            triggered=partial(run, self.gui, True, False, self.batch),
         )
         self.create_menu_action(
             self.menu,
             "X-Ray",
             _("Create X-Ray"),
-            triggered=partial(run, self.gui, False, True),
+            triggered=partial(run, self.gui, False, True, self.batch),
         )
 
         self.menu.addSeparator()
@@ -111,11 +113,41 @@ def get_metadata_of_selected_books(
     )
 
 
-def run(gui: Any, create_ww: bool, create_x: bool) -> None:
+def run(gui: Any, create_ww: bool, create_x: bool, batch: SendBatch) -> None:
     from .config import prefs
 
     if not create_ww and not create_x:
         return
+    if not batch.can_start():
+        return
+
+    jobs: Iterable[ThreadedJob]
+    if (
+        prefs["batch_transfers"]
+        and gui.device_manager.is_device_present
+        and len(gui.library_view.selectionModel().selectedRows()) > 1
+    ):
+        device_info = gui.device_manager.get_current_device_information()
+        if device_info is None:
+            gui.status_bar.show_message(
+                _("Wait for Calibre to finish connecting to the device")
+            )
+            return
+        library_id = gui.current_db.library_id
+        jobs = list(book_jobs(gui, create_ww, create_x, batch))
+        if not batch.can_start():
+            return
+        batch.start(len(jobs), device_info, library_id)
+    else:
+        jobs = book_jobs(gui, create_ww, create_x)
+    for job in jobs:
+        gui.job_manager.run_threaded_job(job)
+
+
+def book_jobs(
+    gui: Any, create_ww: bool, create_x: bool, batch: SendBatch | None = None
+) -> Iterator[ThreadedJob]:
+    from .config import prefs
 
     show_book_settings = not (
         prefs["skip_book_settings_prompt"] or prefs["custom_entity_only"]
@@ -167,26 +199,41 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
                 create_x=book_create_x,
                 book_settings=book_settings,
             )
-            job = ThreadedJob(
+            batch_done = (
+                partial(
+                    batch.book_generated,
+                    original_path=book_path,
+                    word_wise=book_create_ww,
+                    x_ray=book_create_x,
+                )
+                if batch is not None
+                else None
+            )
+            yield ThreadedJob(
                 "WordDumb's dumb job",
                 _("Generating {} for {}").format(notif, title),
                 do_job,
                 (job_data,),
-                {},
+                {"batch_transfer": batch is not None},
                 Dispatcher(
                     partial(
                         done,
                         gui=gui,
                         notif=_("{} generated for {}").format(notif, title),
+                        batch_done=batch_done,
                     )
                 ),
                 killable=False,
             )
-            gui.job_manager.run_threaded_job(job)
 
 
-def done(job, gui=None, notif=None):
-    if job_failed(job, gui):
+def done(job, gui=None, notif=None, batch_done=None):
+    if job.failed:
+        try:
+            job_failed(job, gui)
+        finally:
+            if batch_done is not None:
+                batch_done()
         return
 
     from .config import prefs
@@ -207,11 +254,16 @@ def done(job, gui=None, notif=None):
                 job.description,
                 do_job,
                 (job.result,),
-                {},
-                Dispatcher(partial(done, gui=gui, notif=notif)),
+                {"batch_transfer": batch_done is not None},
+                Dispatcher(partial(done, gui=gui, notif=notif, batch_done=batch_done)),
                 killable=False,
             )
             gui.job_manager.run_threaded_job(new_job)
+            return
+        if batch_done is not None:
+            batch_done()
+    elif batch_done is not None:
+        batch_done(job.result)
     elif device_connected(gui, job.result.book_fmt):
         SendFile(gui, job.result, notif).send_files(None)
     else:

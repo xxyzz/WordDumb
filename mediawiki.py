@@ -138,15 +138,16 @@ class MediaWiki:
                 (title, intro, wikidata_item),
             )
 
-    def has_cache(self, title: str) -> bool:
+    def get_title_to_query(self, title: str) -> str | None:
+        row = self.db_conn.execute(
+            "SELECT title FROM pages WHERE title = ?", (title,)
+        ).fetchone()
         if not self.is_wikipedia:
-            for _ in self.db_conn.execute(
-                "SELECT title FROM pages WHERE title = ?", (title,)
-            ):
-                return True
-        else:
-            return self.get_cache(title) is not None
-        return False
+            return title if row is None else None
+        # only query titles from the downloaded Wikipedia index
+        if row is None or self.get_cache(title) is not None:
+            return None
+        return row[0]
 
     def get_redirect_section(self, title: str) -> tuple[str, str] | None:
         if self.is_wikipedia:
@@ -191,10 +192,6 @@ class MediaWiki:
                 "INSERT OR IGNORE INTO pages (title) VALUES(?)",
                 ((title,) for title in titles),
             )
-        else:
-            self.db_conn.executemany(
-                "DELETE FROM pages WHERE title = ?", ((title,) for title in titles)
-            )
 
     def redirect_to_page(self, title: str) -> str:
         for (redirect_to,) in self.db_conn.execute(
@@ -222,17 +219,19 @@ class MediaWiki:
         )
         if not result.ok:
             return
-        data = result.json()
+        data = result.json().get("query")
+        if data is None or "pages" not in data:
+            return
         converts = defaultdict(list)
         redirect_to_sections: dict[str, dict[str, str]] = defaultdict(dict)
         for convert_type in ["normalized", "redirects"]:
-            for d in data["query"].get(convert_type, []):
+            for d in data.get(convert_type, []):
                 # different titles can be redirected to the same page
                 converts[d["to"]].append(d["from"])
                 if "tofragment" in d:
                     redirect_to_sections[d["to"]][d["tofragment"]] = d["from"]
 
-        for v in data["query"]["pages"]:
+        for v in data["pages"]:
             if "extract" not in v:  # missing or invalid
                 continue
             # they are ordered by pageid, ehh
@@ -387,16 +386,16 @@ class MediaWiki:
             if self.has_extracts_api and len(pending_entities) == MEDIAWIKI_API_EXLIMIT:
                 self.query_extracts_api(pending_entities)
                 pending_entities.clear()
-            if not self.has_cache(entity):
-                if redirect_data := self.get_redirect_section(entity):
+            if (title := self.get_title_to_query(entity)) is not None:
+                if redirect_data := self.get_redirect_section(title):
                     redirect_to, redirect_fragment = redirect_data
                     self.get_section_text(
-                        {redirect_to: {redirect_fragment: entity}}, {}, set()
+                        {redirect_to: {redirect_fragment: title}}, {}, set()
                     )
                 elif self.has_extracts_api:
-                    pending_entities.add(entity)
+                    pending_entities.add(title)
                 else:
-                    self.query_parse_api(entity)
+                    self.query_parse_api(title)
         if len(pending_entities) > 0:
             self.query_extracts_api(pending_entities)
 

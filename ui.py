@@ -59,7 +59,7 @@ class WordDumb(InterfaceAction):
             "Book settings",
             _("Book settings"),
             icon=QIcon.ic("polish.png"),
-            triggered=partial(open_book_settings_dialog, self.gui),
+            triggered=partial(open_selected_books_settings_dialogs, self.gui),
         )
         self.create_menu_action(
             self.menu,
@@ -116,6 +116,11 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
 
     if not create_ww and not create_x:
         return
+
+    show_book_settings = not (
+        prefs["skip_book_settings_prompt"] or prefs["custom_entity_only"]
+    )
+
     for md_result in get_metadata_of_selected_books(gui, True):
         for book_fmt, book_path, support_ww in zip(
             md_result.book_fmts, md_result.book_paths, md_result.support_ww_list
@@ -140,8 +145,12 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
             if create_x:
                 notif.append("X-Ray")
                 config_path = get_book_settings_path(Path(book_path))
-                if not config_path.is_file() and not prefs["custom_entity_only"]:
-                    open_book_settings_dialog(gui)
+                if (
+                    show_book_settings
+                    and book_path == md_result.book_paths[0]
+                    and not config_path.is_file()
+                ):
+                    open_book_settings_dialog(gui, config_path)
                 if config_path.is_file():
                     with config_path.open() as f:
                         book_settings = json.load(f)
@@ -208,14 +217,16 @@ def done(job, gui=None, notif=None):
         gui.status_bar.show_message(notif)
 
 
-def open_book_settings_dialog(gui):
-    from pathlib import Path
-
+def open_book_settings_dialog(gui: Any, config_path: Path) -> None:
     from .config import BookSettingsDialog
 
+    settings_dlg = BookSettingsDialog(gui, config_path)
+    if settings_dlg.exec():
+        settings_dlg.save()
+
+
+def open_selected_books_settings_dialogs(gui: Any) -> None:
     for md_result in get_metadata_of_selected_books(gui, False):
-        settings_dlg = BookSettingsDialog(
+        open_book_settings_dialog(
             gui, get_book_settings_path(Path(md_result.book_paths[0]))
         )
-        if settings_dlg.exec():
-            settings_dlg.save()

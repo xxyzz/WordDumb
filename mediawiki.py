@@ -200,7 +200,7 @@ class MediaWiki:
             """,
             (title,),
         ):
-            return redirect_to
+            return redirect_to if title != redirect_to else ""
         return ""
 
     def query_extracts_api(self, titles: set[str]) -> None:

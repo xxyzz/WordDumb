@@ -49,7 +49,7 @@ def job_failed(job: Any, parent: Any = None) -> bool:
                     "the-latest-supported-visual-c-downloads'>"
                     "Visual C++ 2019 Redistributable</a>"
                 ),
-                job.datails,
+                job.details,
                 parent,
             )
         elif "DownloadFailed" in job.details:

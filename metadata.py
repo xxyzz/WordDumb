@@ -183,9 +183,7 @@ def get_asin_etc(data: "ParseJobData", set_en_lang: bool = False) -> None:
             f.seek(0)
             mu = MetadataUpdater(f)
             data.mobi_codec = mu.codec
-            asin_bytes = mu.original_exth_records.get(
-                113
-            ) or mu.original_exth_records.get(504)
+            asin_bytes = last_exth_record(mu, 113) or last_exth_record(mu, 504)
             book_asin = asin_bytes.decode(mu.codec) if asin_bytes is not None else None
             data.asin = validate_asin(book_asin, data.mi)
             locale = mu.record0[0x5C:0x60]  # MOBI header locale
@@ -202,6 +200,15 @@ def get_asin_etc(data: "ParseJobData", set_en_lang: bool = False) -> None:
                 mu.update(data.mi, asin=data.asin)
 
             data.mobi_html = extract_mobi(data.book_path)
+
+
+def last_exth_record(mu: Any, record_id: int) -> bytes | None:
+    # calibre 9.21 keeps every record of an id in a list, older versions keep
+    # only the last one
+    record = mu.original_exth_records.get(record_id)
+    if isinstance(record, list):
+        return record[-1] if record else None
+    return record
 
 
 def get_mobi_revision(f: BinaryIO) -> str:

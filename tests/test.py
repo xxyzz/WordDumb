@@ -6,9 +6,11 @@ import sys
 import unittest
 from itertools import zip_longest
 from pathlib import Path
+from types import SimpleNamespace
 
 from calibre.library import db
 from calibre_plugins.worddumb.config import prefs
+from calibre_plugins.worddumb.metadata import last_exth_record
 from calibre_plugins.worddumb.parse_job import ParseJobData, do_job
 from convert import LIMIT
 
@@ -136,8 +138,28 @@ class TestDumbCode(unittest.TestCase):
         self.assertTrue(Path(self.epub_path).exists())
 
 
+class TestEXTHRecords(unittest.TestCase):
+    def test_last_exth_record(self):
+        for record, expected in [
+            (b"B000000001", b"B000000001"),  # calibre before 9.21
+            ([b"calibre:uuid", b"B000000001"], b"B000000001"),  # calibre 9.21
+            ([], None),
+            (None, None),
+        ]:
+            with self.subTest(record=record):
+                records = {} if record is None else {113: record}
+                mu = SimpleNamespace(original_exth_records=records)
+                self.assertEqual(last_exth_record(mu, 113), expected)
+
+
 if __name__ == "__main__":
+    loader = unittest.defaultTestLoader
     r = unittest.TextTestRunner(verbosity=2).run(
-        unittest.defaultTestLoader.loadTestsFromTestCase(TestDumbCode)
+        unittest.TestSuite(
+            [
+                loader.loadTestsFromTestCase(TestDumbCode),
+                loader.loadTestsFromTestCase(TestEXTHRecords),
+            ]
+        )
     )
     sys.exit(0 if r.wasSuccessful() else 1)

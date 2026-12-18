@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 try:
     from .mediawiki import (
@@ -97,9 +97,7 @@ class EPUB:
         if self.extract_folder.exists():
             shutil.rmtree(self.extract_folder)
         self.xhtml_folder = self.extract_folder
-        self.xhtml_href_has_folder = False
         self.image_folder = self.extract_folder
-        self.image_href_has_folder = False
         self.image_filenames: set[str] = set()
         self.custom_x_ray = custom_x_ray
         self.sense_id_dict: dict[tuple[int, ...], int] = {}
@@ -128,13 +126,12 @@ class EPUB:
             namespaces=NAMESPACES,
         ):
             image_href = unquote(item.get("href"))
-            image_path = self.extract_folder.joinpath(image_href)
+            image_path = self.opf_path.parent.joinpath(image_href)
             if not image_path.exists():
                 image_path = next(self.extract_folder.rglob(image_href))
             if not image_path.parent.samefile(self.extract_folder):
                 self.image_folder = image_path.parent
             if "/" in image_href:
-                self.image_href_has_folder = True
                 break
 
         for itemref in self.opf_root.iterfind("opf:spine/opf:itemref", NAMESPACES):
@@ -148,8 +145,6 @@ class EPUB:
                 xhtml_path = next(self.extract_folder.rglob(xhtml_href))
             if not xhtml_path.parent.samefile(self.extract_folder):
                 self.xhtml_folder = xhtml_path.parent
-            if "/" in xhtml_href:
-                self.xhtml_href_has_folder = True
             with xhtml_path.open("r", encoding="utf-8") as f:
                 # remove soft hyphen, byte order mark, word joiner
                 xhtml_text = re.sub(
@@ -315,6 +310,12 @@ class EPUB:
                 )
             with xhtml_path.open(encoding="utf-8") as f:
                 xhtml_str = f.read()
+            x_ray_href = relative_href(
+                self.xhtml_folder / "x_ray.xhtml", xhtml_path.parent
+            )
+            word_wise_href = relative_href(
+                self.xhtml_folder / "word_wise.xhtml", xhtml_path.parent
+            )
             new_xhtml_str = ""
             last_p_text = ""
             last_w_end = 0
@@ -336,11 +337,13 @@ class EPUB:
                 word = paragraph_text[occurrence.word_start : occurrence.word_end]
                 if occurrence.entity_id != -1:
                     new_xhtml_str += (
-                        f'<a class="x-ray" epub:type="noteref" href="x_ray.xhtml#'
+                        f'<a class="x-ray" epub:type="noteref" href="{x_ray_href}#'
                         f'{occurrence.entity_id}">{escape(word)}</a>'
                     )
                 else:
-                    new_xhtml_str += self.build_word_wise_tag(occurrence, word)
+                    new_xhtml_str += self.build_word_wise_tag(
+                        occurrence, word, word_wise_href
+                    )
                 last_w_end = occurrence.word_end
                 if occurrence.paragraph_end != last_p_end:
                     last_p_end = occurrence.paragraph_end
@@ -363,9 +366,7 @@ class EPUB:
                 f.write(new_xhtml_str)
 
     def build_word_wise_tag(
-        self,
-        occurrence: Occurrence,
-        word: str,
+        self, occurrence: Occurrence, word: str, word_wise_href: str
     ) -> str:
         ww_id = self.sense_id_dict[occurrence.sense_ids]
         sense_list = self.get_sense_data(occurrence.sense_ids)
@@ -373,22 +374,17 @@ class EPUB:
         len_ratio = 3.0 if self.lemma_lang in CJK_LANGS else 2.5
         if len(short_def) / len(word) > len_ratio:
             return (
-                '<a class="wordwise" epub:type="noteref" href="word_wise.xhtml#'
+                f'<a class="wordwise" epub:type="noteref" href="{word_wise_href}#'
                 f'{ww_id}">{escape(word)}</a>'
             )
         else:
             return (
-                '<ruby class="wordwise"><a epub:type="noteref" href="word_wise.xhtml#'
+                f'<ruby class="wordwise"><a epub:type="noteref" href="{word_wise_href}#'
                 f'{ww_id}">{escape(word)}</a><rp>(</rp><rt>{escape(short_def)}'
                 "</rt><rp>)</rp></ruby>"
             )
 
     def create_x_ray_footnotes(self) -> None:
-        image_prefix = ""
-        if self.xhtml_href_has_folder:
-            image_prefix += "../"
-        if self.image_href_has_folder:
-            image_prefix += f"{self.image_folder.name}/"
         s = f"""
         <html xmlns="http://www.w3.org/1999/xhtml"
         xmlns:epub="http://www.idpf.org/2007/ops"
@@ -430,10 +426,10 @@ class EPUB:
                     ):
                         file_path = self.wiki_commons.get_image(filename)
                         if file_path is not None:
-                            s += (
-                                '<img style="max-width:100%" src="'
-                                f'{image_prefix}{filename}" />'
+                            image_href = relative_href(
+                                self.image_folder / filename, self.xhtml_folder
                             )
+                            s += f'<img style="max-width:100%" src="{image_href}" />'
                             shutil.copy(file_path, self.image_folder.joinpath(filename))
                             self.image_filenames.add(filename)
                             add_wikidata_source = True
@@ -493,22 +489,19 @@ class EPUB:
     def modify_opf(self) -> None:
         from lxml import etree
 
-        xhtml_prefix = ""
-        image_prefix = ""
-        if self.xhtml_href_has_folder:
-            xhtml_prefix = f"{self.xhtml_folder.name}/"
-        if self.image_href_has_folder:
-            image_prefix = f"{self.image_folder.name}/"
+        opf_folder = self.opf_path.parent
         manifest = self.opf_root.find("opf:manifest", NAMESPACES)
         if len(self.entities) > 0:
+            href = relative_href(self.xhtml_folder / "x_ray.xhtml", opf_folder)
             s = (
-                f'<item href="{xhtml_prefix}x_ray.xhtml" '
+                f'<item href="{href}" '
                 'id="x_ray.xhtml" media-type="application/xhtml+xml"/>'
             )
             manifest.append(etree.fromstring(s))
         if len(self.sense_id_dict) > 0:
+            href = relative_href(self.xhtml_folder / "word_wise.xhtml", opf_folder)
             s = (
-                f'<item href="{xhtml_prefix}word_wise.xhtml" '
+                f'<item href="{href}" '
                 'id="word_wise.xhtml" media-type="application/xhtml+xml"/>'
             )
             manifest.append(etree.fromstring(s))
@@ -524,10 +517,8 @@ class EPUB:
                 media_type = "webp"
             else:
                 media_type = Path(filename).suffix.replace(".", "")
-            s = (
-                f'<item href="{image_prefix}{filename}" id="{filename}" '
-                f'media-type="image/{media_type}"/>'
-            )
+            href = relative_href(self.image_folder / filename, opf_folder)
+            s = f'<item href="{href}" id="{filename}" media-type="image/{media_type}"/>'
             manifest.append(etree.fromstring(s))
         spine = self.opf_root.find("opf:spine", NAMESPACES)
         if len(self.entities) > 0:
@@ -683,6 +674,10 @@ class EPUB:
                     )
 
             json.dump(json_data, f, indent=2, ensure_ascii=False)
+
+
+def relative_href(path: Path, relative_to: Path) -> str:
+    return quote(str(path.relative_to(relative_to, walk_up=True)))
 
 
 def spacy_to_wiktionary_pos(pos: str) -> str:

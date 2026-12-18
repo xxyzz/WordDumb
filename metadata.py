@@ -142,9 +142,9 @@ def random_asin() -> str:
     return asin
 
 
-def validate_asin(asin: str | None, mi: Any) -> str:
+def validate_asin(asin: str, mi: Any) -> str:
     # check ASIN, create a random one if doesn't exist
-    if asin is None or re.fullmatch(r"B[0-9A-Z]{9}", asin) is None:
+    if re.fullmatch(r"B[0-9A-Z]{9}", asin) is None:
         asin = random_asin()
         mi.set_identifier("mobi-asin", asin)
     return asin
@@ -183,14 +183,20 @@ def get_asin_etc(data: "ParseJobData", set_en_lang: bool = False) -> None:
             f.seek(0)
             mu = MetadataUpdater(f)
             data.mobi_codec = mu.codec
-            asin_bytes = mu.original_exth_records.get(
-                113
-            ) or mu.original_exth_records.get(504)
-            book_asin = asin_bytes.decode(mu.codec) if asin_bytes is not None else None
-            data.asin = validate_asin(book_asin, data.mi)
+            asin_bytes_list = mu.original_exth_records.get(
+                113, []
+            ) or mu.original_exth_records.get(504, [b""])
+            update_asin = True
+            new_asin = ""
+            for asin_bytes in asin_bytes_list:
+                book_asin = asin_bytes.decode(mu.codec)
+                new_asin = validate_asin(book_asin, data.mi)
+                if new_asin == book_asin:
+                    update_asin = False
+                    break
+            data.asin = new_asin
             locale = mu.record0[0x5C:0x60]  # MOBI header locale
             mi_lang = data.mi.language
-            update_asin = data.asin != book_asin
             update_lang = False
             if set_en_lang and locale[2:] != (9).to_bytes(2, "big"):
                 update_lang = True

@@ -43,14 +43,6 @@ class SendFile:
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/filesystem_cache.py#L37
                 mtp_device_filename = job.result[0][0].name
 
-        set_en_lang = False
-        if (
-            self.ll_path.exists()
-            and self.job_data.book_fmt != "EPUB"
-            and self.job_data.book_lang != "en"
-        ):
-            set_en_lang = True
-
         # https://github.com/kovidgoyal/calibre/blob/320fb96bbd08b99afbf3de560f7950367d21c093/src/calibre/gui2/device.py#L1772
         has_book, *_, paths = self.gui.book_on_device(self.job_data.book_id)
         if has_book and job is not None and self.job_data.book_fmt != "EPUB":
@@ -65,10 +57,7 @@ class SendFile:
             self.gui.status_bar.show_message(self.notif)
         elif job is None:
             # upload book and cover to device
-            self.gui.update_thumbnail(self.job_data.mi)
-            # without this the book language won't be English after uploading
-            if set_en_lang and self.job_data.book_fmt == "KFX":
-                self.job_data.mi.language = "eng"
+            self.prepare_upload()
             job = self.device_manager.upload_books(
                 FunctionDispatcher(self.send_files),
                 [self.job_data.book_path],
@@ -84,6 +73,20 @@ class SendFile:
                 None,
                 [self.job_data.book_path],
             )
+
+    def prepare_upload(
+        self, word_wise: bool = True, reuse_thumbnail: bool = False
+    ) -> None:
+        if not reuse_thumbnail or not getattr(self.job_data.mi, "thumbnail", None):
+            self.gui.update_thumbnail(self.job_data.mi)
+        # without this the book language won't be English after uploading
+        if (
+            word_wise
+            and self.job_data.book_fmt == "KFX"
+            and self.job_data.book_lang != "en"
+            and self.ll_path.exists()
+        ):
+            self.job_data.mi.language = "eng"
 
     def move_files_to_kindle(self, device_manager: Any, device_book_path: Path) -> None:
         if not self.is_mtp:
@@ -154,22 +157,23 @@ def copy_klld_from_kindle(device_manager: Any, dest_path: Path) -> None:
             shutil.copy(klld_path, dest_path)
 
 
-def copy_klld_to_device(
-    book_lang: str, device_klld_path: Path, device_manager: Any = None
-) -> None:
+def get_klld_to_copy(book_lang: str) -> Path | None:
     from .config import prefs
 
     plugin_path = get_plugin_path()
-    if use_kindle_ww_db(book_lang, prefs):
-        if prefs["gloss_lang"] in ("zh", "zh_cn"):  # restore origin ww db
-            local_klld_path = get_kindle_klld_path(plugin_path, True)
-            if local_klld_path is None:
-                return
-        else:
-            return
-    else:
-        local_klld_path = get_wiktionary_klld_path(plugin_path, book_lang, prefs)
+    if not use_kindle_ww_db(book_lang, prefs):
+        return get_wiktionary_klld_path(plugin_path, book_lang, prefs)
+    if prefs["gloss_lang"] in ("zh", "zh_cn"):  # restore origin ww db
+        return get_kindle_klld_path(plugin_path, zh_gloss=True)
+    return None
 
+
+def copy_klld_to_device(
+    book_lang: str, device_klld_path: Path, device_manager: Any = None
+) -> None:
+    local_klld_path = get_klld_to_copy(book_lang)
+    if local_klld_path is None:
+        return
     if device_manager is not None:
         upload_file_to_mtp(device_manager, local_klld_path, device_klld_path)
     else:
@@ -194,7 +198,9 @@ def upload_file_to_mtp(device_manager: Any, source_path: Path, dest_path: Path) 
     )
 
 
-def mtp_upload_job(driver: Any, source_path: Path, dest_path: Path) -> None:
+def mtp_upload_job(
+    driver: Any, source_path: Path, dest_path: Path, remove_source: bool = True
+) -> None:
     # https://github.com/kovidgoyal/calibre/blob/52ebc7809506e19beb135f53419a8bb9571c24e3/src/calibre/devices/mtp/driver.py#L417
     storage = driver.filesystem_cache.storage(driver._main_id)
     parent = driver.ensure_parent(storage, dest_path.parts)
@@ -202,7 +208,8 @@ def mtp_upload_job(driver: Any, source_path: Path, dest_path: Path) -> None:
         driver.put_file(
             parent, dest_path.parts[-1], f, source_path.stat().st_size, replace=True
         )
-    source_path.unlink()
+    if remove_source:
+        source_path.unlink()
 
 
 def download_file_from_mtp(device_manager: Any, source_path: Path, dest_path: Path):

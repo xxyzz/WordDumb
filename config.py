@@ -54,6 +54,7 @@ prefs.defaults["show_change_kindle_ww_lang_warning"] = True
 prefs.defaults["custom_entity_only"] = False
 prefs.defaults["skip_book_settings_prompt"] = False
 prefs.defaults["preview_x_ray"] = False
+prefs.defaults["batch_transfers"] = False
 for code in load_languages_data(get_plugin_path(), False):
     prefs.defaults[f"{code}_wiktionary_difficulty_limit"] = 5
 
@@ -132,6 +133,10 @@ class ConfigWidget(QWidget):
         self.preview_x_ray.setChecked(prefs["preview_x_ray"])
         vl.addWidget(self.preview_x_ray)
 
+        self.batch_transfers = QCheckBox(_("Batch transfers"))
+        self.batch_transfers.setChecked(prefs["batch_transfers"])
+        vl.addWidget(self.batch_transfers)
+
         delete_file_button = QPushButton(_("Delete downloaded files"))
         delete_file_button.clicked.connect(self.open_delete_files_dialog)
         vl.addWidget(delete_file_button)
@@ -160,6 +165,7 @@ class ConfigWidget(QWidget):
         prefs["custom_entity_only"] = self.custom_entity_only.isChecked()
         prefs["skip_book_settings_prompt"] = self.skip_book_settings_prompt.isChecked()
         prefs["preview_x_ray"] = self.preview_x_ray.isChecked()
+        prefs["batch_transfers"] = self.batch_transfers.isChecked()
 
     def open_format_order_dialog(self):
         format_order_dialog = FormatOrderDialog(self)

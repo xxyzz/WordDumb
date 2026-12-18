@@ -28,10 +28,9 @@ class SendFile:
     # use some code from calibre.gui2.device:DeviceMixin.upload_books
     def send_files(self, job: Any) -> None:
         if job is not None:
-            if job.failed:
-                self.gui.job_exception(job, dialog_title="Upload book failed")
-                return
             self.gui.books_uploaded(job)
+            if job.failed:
+                return
             for job_data in self.job_data_list:
                 if job_data.book_fmt == "EPUB":
                     Path(job_data.book_path).unlink(missing_ok=True)

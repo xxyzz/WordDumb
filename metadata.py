@@ -186,7 +186,11 @@ def get_asin_etc(data: "ParseJobData", set_en_lang: bool = False) -> None:
             asin_bytes = mu.original_exth_records.get(
                 113
             ) or mu.original_exth_records.get(504)
-            book_asin = asin_bytes.decode(mu.codec) if asin_bytes is not None else None
+            book_asin = (
+                asin_bytes[0].decode(mu.codec)
+                if isinstance(asin_bytes, list) and len(asin_bytes) > 0
+                else None
+            )
             data.asin = validate_asin(book_asin, data.mi)
             locale = mu.record0[0x5C:0x60]  # MOBI header locale
             mi_lang = data.mi.language

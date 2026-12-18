@@ -1,7 +1,7 @@
 Installation
 ============
 
-Install calibre (>=7.1)
+Install calibre (>=9.21)
 -----------------------
 
 - Arch Linux:

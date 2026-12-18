@@ -12,7 +12,7 @@ class WordDumbDumb(InterfaceActionBase):
     supported_platforms = ("linux", "osx", "windows")
     author = "xxyzz"
     version = VERSION
-    minimum_calibre_version = (7, 1, 0)
+    minimum_calibre_version = (9, 21, 0)
     actual_plugin = "calibre_plugins.worddumb.ui:WordDumb"
 
     def is_customizable(self):

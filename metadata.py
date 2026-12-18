@@ -58,7 +58,7 @@ def check_metadata(
     if len(supported_fmts) > 1 and prefs["choose_format_manually"] and choose_format:
         from .config import ChooseFormatDialog
 
-        choose_format_dlg = ChooseFormatDialog(supported_fmts)
+        choose_format_dlg = ChooseFormatDialog(mi.title, supported_fmts)
         if choose_format_dlg.exec():
             supported_fmts = [choose_format_dlg.chosen_format]
         else:
@@ -67,7 +67,7 @@ def check_metadata(
         supported_fmts = [supported_fmts[0]]
 
     support_ww_list = []
-    for fmt in supported_fmts:
+    for _ in supported_fmts:
         gloss_lang = prefs["gloss_lang"]
         support_ww_list.append(is_ww_supported(book_lang, gloss_lang))
 

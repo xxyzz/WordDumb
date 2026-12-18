@@ -122,6 +122,7 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
     )
     warn_unsupported_ww = create_ww
 
+    job_data_list = []
     for md_result in get_metadata_of_selected_books(gui, True):
         book_create_x = create_x and md_result.support_x_ray
         for book_fmt, book_path, support_ww in zip(
@@ -157,35 +158,37 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
                         book_settings = json.load(f)
 
             notif = _(" and ").join(notif)
-            job_data = ParseJobData(
-                book_id=md_result.book_id,
-                book_path=book_path,
-                mi=md_result.mi,
-                book_fmt=book_fmt,
-                book_lang=md_result.book_lang,
-                create_ww=book_create_ww,
-                create_x=book_create_x,
-                book_settings=book_settings,
+            job_data_list.append(
+                ParseJobData(
+                    book_id=md_result.book_id,
+                    book_path=book_path,
+                    mi=md_result.mi,
+                    book_fmt=book_fmt,
+                    book_lang=md_result.book_lang,
+                    create_ww=book_create_ww,
+                    create_x=book_create_x,
+                    book_settings=book_settings,
+                    job_title=_("Generating {} for {}").format(notif, title),
+                )
             )
-            job = ThreadedJob(
-                "WordDumb's dumb job",
-                _("Generating {} for {}").format(notif, title),
-                do_job,
-                (job_data,),
-                {},
-                Dispatcher(
-                    partial(
-                        done,
-                        gui=gui,
-                        notif=_("{} generated for {}").format(notif, title),
-                    )
-                ),
-                killable=False,
-            )
-            gui.job_manager.run_threaded_job(job)
+
+    job_results: list[ParseJobData] = []
+    for job_index, job_data in enumerate(job_data_list):
+        job = ThreadedJob(
+            "WordDumb's dumb job",
+            job_data.job_title,
+            do_job,
+            (job_data,),
+            {},
+            Dispatcher(
+                partial(done, gui, job_results, job_index == len(job_data_list) - 1)
+            ),
+            killable=False,
+        )
+        gui.job_manager.run_threaded_job(job)
 
 
-def done(job, gui=None, notif=None):
+def done(gui, job_results, is_last_book, job):
     if job_failed(job, gui):
         return
 
@@ -208,14 +211,14 @@ def done(job, gui=None, notif=None):
                 do_job,
                 (job.result,),
                 {},
-                Dispatcher(partial(done, gui=gui, notif=notif)),
+                Dispatcher(partial(done, gui, [], False)),
                 killable=False,
             )
             gui.job_manager.run_threaded_job(new_job)
     elif device_connected(gui, job.result.book_fmt):
-        SendFile(gui, job.result, notif).send_files(None)
-    else:
-        gui.status_bar.show_message(notif)
+        job_results.append(job.result)
+        if is_last_book:
+            SendFile(gui, job_results).send_files(None)
 
 
 def open_book_settings_dialog(gui: Any, config_path: Path) -> None:

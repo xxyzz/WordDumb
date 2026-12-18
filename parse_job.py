@@ -111,13 +111,11 @@ class ParseJobData:
     mobi_codec: str = ""
     book_settings: dict[str, str] = field(default_factory=dict)
     after_preview_x_ray: bool = False
+    job_title: str = ""
 
 
 def do_job(
-    data: ParseJobData,
-    abort: Any = None,
-    log: Any = None,
-    notifications: Any = None,
+    data: ParseJobData, abort: Any = None, log: Any = None, notifications: Any = None
 ) -> ParseJobData:
     from .config import prefs
     from .metadata import get_asin_etc

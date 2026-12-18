@@ -364,7 +364,7 @@ class FormatOrderDialog(QDialog):
 
 
 class ChooseFormatDialog(QDialog):
-    def __init__(self, formats: list[str]) -> None:
+    def __init__(self, title: str, formats: list[str]) -> None:
         super().__init__()
         self.setWindowTitle(_("Choose book format"))
         vl = QVBoxLayout()
@@ -372,9 +372,9 @@ class ChooseFormatDialog(QDialog):
 
         message = QLabel(
             _(
-                "This book has multiple supported formats. Choose the format "
+                'Book "{}" has multiple supported formats. Choose the format '
                 "you want to use."
-            )
+            ).format(title)
         )
         vl.addWidget(message)
 

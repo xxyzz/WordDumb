@@ -16,16 +16,14 @@ from .utils import (
 
 
 class SendFile:
-    def __init__(self, gui: Any, data: ParseJobData, notif: Any) -> None:
+    def __init__(self, gui: Any, data_list: list[ParseJobData]) -> None:
         self.gui = gui
         self.device_manager = gui.device_manager
         self.is_mtp = is_mtp_device(self.device_manager.device)
-        self.notif = notif
-        self.job_data = data
-        self.ll_path = get_ll_path(data.asin, data.book_path)
-        self.x_ray_path = get_x_ray_path(data.asin, data.book_path)
-        if data.acr is None:
-            self.job_data.acr = "_"
+        self.job_data_list = data_list
+        for job_data in self.job_data_list:
+            if job_data.acr is None:
+                job_data.acr = "_"
 
     # use some code from calibre.gui2.device:DeviceMixin.upload_books
     def send_files(self, job: Any) -> None:
@@ -34,78 +32,80 @@ class SendFile:
                 self.gui.job_exception(job, dialog_title="Upload book failed")
                 return
             self.gui.books_uploaded(job)
-            if self.job_data.book_fmt == "EPUB":
-                self.gui.status_bar.show_message(self.notif)
-                Path(self.job_data.book_path).unlink()
-                return
+            for job_data in self.job_data_list:
+                if job_data.book_fmt == "EPUB":
+                    Path(job_data.book_path).unlink()
             if self.is_mtp:
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/driver.py#L462
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/filesystem_cache.py#L37
-                mtp_device_filename = job.result[0][0].name
-
-        set_en_lang = False
-        if (
-            self.ll_path.exists()
-            and self.job_data.book_fmt != "EPUB"
-            and self.job_data.book_lang != "en"
-        ):
-            set_en_lang = True
+                mtp_device_filenames = [job_result[0].name for job_result in job.result]
 
         # https://github.com/kovidgoyal/calibre/blob/320fb96bbd08b99afbf3de560f7950367d21c093/src/calibre/gui2/device.py#L1772
-        has_book, *_, paths = self.gui.book_on_device(self.job_data.book_id)
-        if has_book and job is not None and self.job_data.book_fmt != "EPUB":
-            device_book_path = Path(paths.pop())
-            if self.is_mtp:
-                # `book_on_device` returns lower case path for MTP devices
-                device_book_path = device_book_path.with_name(mtp_device_filename)
-            self.move_files_to_kindle(self.gui.device_manager, device_book_path)
-            library_book_path = Path(self.job_data.book_path)
-            if library_book_path.stem.endswith("_en"):
-                library_book_path.unlink()
-            self.gui.status_bar.show_message(self.notif)
-        elif job is None:
-            # upload book and cover to device
-            self.gui.update_thumbnail(self.job_data.mi)
-            # without this the book language won't be English after uploading
-            if set_en_lang and self.job_data.book_fmt == "KFX":
-                self.job_data.mi.language = "eng"
-            job = self.device_manager.upload_books(
+        for job_index, job_data in enumerate(self.job_data_list):
+            has_book, *_, paths = self.gui.book_on_device(job_data.book_id)
+            if has_book and job is not None and job_data.book_fmt != "EPUB":
+                device_book_path = Path(paths.pop())
+                if self.is_mtp:
+                    # `book_on_device` returns lower case path for MTP devices
+                    device_book_path = device_book_path.with_name(
+                        mtp_device_filenames[job_index]
+                    )
+                self.move_files_to_kindle(job_data, device_book_path)
+                library_book_path = Path(job_data.book_path)
+                if library_book_path.stem.endswith("_en"):
+                    library_book_path.unlink()
+        if job is None:
+            for job_data in self.job_data_list:
+                # upload book and cover to device
+                self.gui.update_thumbnail(job_data.mi)
+                if (
+                    get_ll_path(job_data.asin, job_data.book_path).exists()
+                    and job_data.book_lang != "en"
+                    and job_data.book_fmt == "KFX"
+                ):
+                    # without this the book language won't be English after uploading
+                    job_data.mi.language = "eng"
+            upload_job = self.device_manager.upload_books(
                 FunctionDispatcher(self.send_files),
-                [self.job_data.book_path],
-                [Path(self.job_data.book_path).name],
+                [job_data.book_path for job_data in self.job_data_list],
+                [Path(job_data.book_path).name for job_data in self.job_data_list],
                 on_card=None,
-                metadata=[self.job_data.mi],
-                titles=[i.title for i in [self.job_data.mi]],
+                metadata=[job_data.mi for job_data in self.job_data_list],
+                titles=[job_data.mi.title for job_data in self.job_data_list],
                 plugboards=self.gui.current_db.new_api.pref("plugboards", {}),
             )
-            self.gui.upload_memory[job] = (
-                [self.job_data.mi],
+            self.gui.upload_memory[upload_job] = (
+                [job_data.mi for job_data in self.job_data_list],
                 None,
                 None,
-                [self.job_data.book_path],
+                [job_data.book_path for job_data in self.job_data_list],
             )
 
-    def move_files_to_kindle(self, device_manager: Any, device_book_path: Path) -> None:
+    def move_files_to_kindle(
+        self, job_data: ParseJobData, device_book_path: Path
+    ) -> None:
         if not self.is_mtp:
             # _main_prefix: Kindle mount point, /Volumes/Kindle
-            device_mount_point = Path(device_manager.device._main_prefix)
-        if self.ll_path.exists():
+            device_mount_point = Path(self.device_manager.device._main_prefix)
+        ll_path = get_ll_path(job_data.asin, job_data.book_path)
+        if ll_path.exists():
             device_klld_path = Path("system/kll/kll.en.zh.klld")
             if not self.is_mtp:
                 device_klld_path = device_mount_point.joinpath(device_klld_path)
             copy_klld_to_device(
-                self.job_data.book_lang,
+                job_data.book_lang,
                 device_klld_path,
-                device_manager if self.is_mtp else None,
+                self.device_manager if self.is_mtp else None,
             )
         sidecar_folder = device_book_path.with_suffix(".sdr")
+        x_ray_path = get_x_ray_path(job_data.asin, job_data.book_path)
         if self.is_mtp:
-            for file_path in (self.ll_path, self.x_ray_path):
+            for file_path in (ll_path, x_ray_path):
                 dest_path = sidecar_folder / file_path.name
-                upload_file_to_mtp(device_manager, file_path, dest_path)
+                upload_file_to_mtp(self.device_manager, file_path, dest_path)
         else:
             sidecar_folder = device_mount_point / sidecar_folder
-            for file_path in (self.ll_path, self.x_ray_path):
+            for file_path in (ll_path, x_ray_path):
                 dest_path = sidecar_folder / file_path.name
                 move_file_to_kindle_usbms(file_path, dest_path)
 

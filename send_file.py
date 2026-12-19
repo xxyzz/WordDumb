@@ -34,13 +34,14 @@ class SendFile:
             self.gui.books_uploaded(job)
             for job_data in self.job_data_list:
                 if job_data.book_fmt == "EPUB":
-                    Path(job_data.book_path).unlink()
+                    Path(job_data.book_path).unlink(missing_ok=True)
             if self.is_mtp:
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/driver.py#L462
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/filesystem_cache.py#L37
                 mtp_device_filenames = [job_result[0].name for job_result in job.result]
 
         # https://github.com/kovidgoyal/calibre/blob/320fb96bbd08b99afbf3de560f7950367d21c093/src/calibre/gui2/device.py#L1772
+        kindle_jobs: list[ParseJobData] = []
         for job_index, job_data in enumerate(self.job_data_list):
             has_book, *_, paths = self.gui.book_on_device(job_data.book_id)
             if has_book and job is not None and job_data.book_fmt != "EPUB":
@@ -50,10 +51,12 @@ class SendFile:
                     device_book_path = device_book_path.with_name(
                         mtp_device_filenames[job_index]
                     )
-                self.move_files_to_kindle(job_data, device_book_path)
-                library_book_path = Path(job_data.book_path)
-                if library_book_path.stem.endswith("_en"):
-                    library_book_path.unlink()
+                job_data.device_book_path = device_book_path
+                kindle_jobs.append(job_data)
+                if job_data.is_temp_en_lang_book:
+                    Path(job_data.book_path).unlink(missing_ok=True)
+        if len(kindle_jobs) > 0:
+            self.move_files_to_kindle(kindle_jobs)
         if job is None:
             for job_data in self.job_data_list:
                 # upload book and cover to device
@@ -81,33 +84,35 @@ class SendFile:
                 [job_data.book_path for job_data in self.job_data_list],
             )
 
-    def move_files_to_kindle(
-        self, job_data: ParseJobData, device_book_path: Path
-    ) -> None:
+    def move_files_to_kindle(self, job_data_list: list[ParseJobData]) -> None:
         if not self.is_mtp:
             # _main_prefix: Kindle mount point, /Volumes/Kindle
             device_mount_point = Path(self.device_manager.device._main_prefix)
-        ll_path = get_ll_path(job_data.asin, job_data.book_path)
-        if ll_path.exists():
-            device_klld_path = Path("system/kll/kll.en.zh.klld")
-            if not self.is_mtp:
-                device_klld_path = device_mount_point.joinpath(device_klld_path)
-            copy_klld_to_device(
-                job_data.book_lang,
-                device_klld_path,
-                self.device_manager if self.is_mtp else None,
-            )
-        sidecar_folder = device_book_path.with_suffix(".sdr")
-        x_ray_path = get_x_ray_path(job_data.asin, job_data.book_path)
-        if self.is_mtp:
-            for file_path in (ll_path, x_ray_path):
-                dest_path = sidecar_folder / file_path.name
-                upload_file_to_mtp(self.device_manager, file_path, dest_path)
-        else:
-            sidecar_folder = device_mount_point / sidecar_folder
-            for file_path in (ll_path, x_ray_path):
-                dest_path = sidecar_folder / file_path.name
-                move_file_to_kindle_usbms(file_path, dest_path)
+        uploaded_klld_langs = set()
+        for job_data in job_data_list:
+            ll_path = get_ll_path(job_data.asin, job_data.book_path)
+            if ll_path.exists():
+                device_klld_path = Path("system/kll/kll.en.zh.klld")
+                if not self.is_mtp:
+                    device_klld_path = device_mount_point.joinpath(device_klld_path)
+                if job_data.book_lang not in uploaded_klld_langs:
+                    copy_klld_to_device(
+                        job_data.book_lang,
+                        device_klld_path,
+                        self.device_manager if self.is_mtp else None,
+                    )
+                    uploaded_klld_langs.add(job_data.book_lang)
+            sidecar_folder = job_data.device_book_path.with_suffix(".sdr")
+            x_ray_path = get_x_ray_path(job_data.asin, job_data.book_path)
+            if self.is_mtp:
+                for file_path in (ll_path, x_ray_path):
+                    dest_path = sidecar_folder / file_path.name
+                    upload_file_to_mtp(self.device_manager, file_path, dest_path, True)
+            else:
+                sidecar_folder = device_mount_point / sidecar_folder
+                for file_path in (ll_path, x_ray_path):
+                    dest_path = sidecar_folder / file_path.name
+                    move_file_to_kindle_usbms(file_path, dest_path)
 
 
 def device_connected(gui: Any, book_fmt: str) -> bool:
@@ -171,7 +176,7 @@ def copy_klld_to_device(
         local_klld_path = get_wiktionary_klld_path(plugin_path, book_lang, prefs)
 
     if device_manager is not None:
-        upload_file_to_mtp(device_manager, local_klld_path, device_klld_path)
+        upload_file_to_mtp(device_manager, local_klld_path, device_klld_path, False)
     else:
         copy = False
         if not device_klld_path.exists() or not is_same_klld(
@@ -183,18 +188,22 @@ def copy_klld_to_device(
             shutil.copy(local_klld_path, device_klld_path)
 
 
-def upload_file_to_mtp(device_manager: Any, source_path: Path, dest_path: Path) -> None:
+def upload_file_to_mtp(
+    device_manager: Any, source_path: Path, dest_path: Path, delete_source: bool
+) -> None:
     if not source_path.exists():
         return
     device_manager.create_job(
         mtp_upload_job,
         None,
         f"MTP uploading '{dest_path}'",
-        args=[device_manager.device, source_path, dest_path],
+        args=[device_manager.device, source_path, dest_path, delete_source],
     )
 
 
-def mtp_upload_job(driver: Any, source_path: Path, dest_path: Path) -> None:
+def mtp_upload_job(
+    driver: Any, source_path: Path, dest_path: Path, delete_source: bool
+) -> None:
     # https://github.com/kovidgoyal/calibre/blob/52ebc7809506e19beb135f53419a8bb9571c24e3/src/calibre/devices/mtp/driver.py#L417
     storage = driver.filesystem_cache.storage(driver._main_id)
     parent = driver.ensure_parent(storage, dest_path.parts)
@@ -202,7 +211,8 @@ def mtp_upload_job(driver: Any, source_path: Path, dest_path: Path) -> None:
         driver.put_file(
             parent, dest_path.parts[-1], f, source_path.stat().st_size, replace=True
         )
-    source_path.unlink()
+    if delete_source:
+        source_path.unlink()
 
 
 def download_file_from_mtp(device_manager: Any, source_path: Path, dest_path: Path):

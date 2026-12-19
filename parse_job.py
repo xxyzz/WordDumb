@@ -4,6 +4,7 @@ import re
 import shutil
 import sqlite3
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
 from html import escape, unescape
 from pathlib import Path
@@ -149,10 +150,8 @@ def do_job(
             new_epub_path.unlink(missing_ok=True)
         if data.after_preview_x_ray:
             new_epub_path.unlink(missing_ok=True)
-        data.create_x = data.create_x and not new_epub_path.exists()
-        data.create_ww = data.create_ww and not new_epub_path.exists()
-        if not new_epub_path.exists():
-            shutil.copy(data.book_path, new_epub_path)
+        if new_epub_path.is_file():
+            data.create_x = data.create_ww = False
         data.book_path = str(new_epub_path)
         if (
             data.create_ww
@@ -228,7 +227,15 @@ def do_job(
     if restore_job_data:
         data.mobi_html = copy_mobi_html
         data.kfx_json = copy_kfx_json
-    run_subprocess(args, input_str)
+    try:
+        if data.book_fmt == "EPUB":
+            shutil.copyfile(origin_book_path, data.book_path)
+        run_subprocess(args, input_str)
+    except Exception:
+        if data.book_fmt == "EPUB":
+            with suppress(OSError):
+                Path(data.book_path).unlink(missing_ok=True)
+        raise
 
     if restore_job_data:
         data.book_path = origin_book_path

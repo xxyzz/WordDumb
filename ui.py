@@ -117,6 +117,8 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
     if not create_ww and not create_x:
         return
 
+    device_info = gui.device_manager.get_current_device_information()
+    library_id = gui.current_db.library_id
     show_book_settings = not (
         prefs["skip_book_settings_prompt"] or prefs["custom_entity_only"]
     )
@@ -172,59 +174,62 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
                 )
             )
 
+    pending_jobs = len(job_data_list)
     job_results: list[ParseJobData] = []
-    for job_index, job_data in enumerate(job_data_list):
+
+    def done(job: ThreadedJob) -> None:
+        nonlocal pending_jobs
+        try:
+            if job_failed(job, gui):
+                return
+
+            data = job.result
+            if (
+                data.create_x
+                and prefs["preview_x_ray"]
+                and not data.after_preview_x_ray
+            ):
+                custom_x_dlg = CustomXRayDialog(
+                    data.book_lang, data.book_path, data.mi.get("title"), gui
+                )
+                if custom_x_dlg.exec():
+                    custom_x_dlg.x_ray_model.save_data()
+                    data.after_preview_x_ray = True
+                    pending_jobs += 1
+                    queue_job(data)
+            else:
+                job_results.append(data)
+        finally:
+            pending_jobs -= 1
+            if (
+                pending_jobs == 0
+                and job_results
+                and device_info is not None
+                and gui.device_manager.get_current_device_information() is device_info
+                and gui.current_db.library_id == library_id
+            ):
+                books = [
+                    data for data in job_results if device_connected(gui, data.book_fmt)
+                ]
+                if books:
+                    SendFile(gui, books).send_files(None)
+
+    dispatch_done = Dispatcher(done)
+
+    def queue_job(data: ParseJobData) -> None:
         job = ThreadedJob(
             "WordDumb's dumb job",
-            job_data.job_title,
+            data.job_title,
             do_job,
-            (job_data,),
+            (data,),
             {},
-            Dispatcher(
-                partial(done, gui, job_results, job_index == len(job_data_list) - 1)
-            ),
+            dispatch_done,
             killable=False,
         )
         gui.job_manager.run_threaded_job(job)
 
-
-def done(gui, job_results, is_last_book, job):
-    is_job_failed = job_failed(job, gui)
-    if is_job_failed and job.result.book_fmt == "EPUB":
-        Path(job.result.book_path).unlink(missing_ok=True)
-
-    from .config import prefs
-
-    previewed_x_ray = False
-    if (
-        not is_job_failed
-        and job.result.create_x
-        and prefs["preview_x_ray"]
-        and not job.result.after_preview_x_ray
-    ):
-        custom_x_dlg = CustomXRayDialog(
-            job.result.book_lang, job.result.book_path, job.result.mi.get("title"), gui
-        )
-        if custom_x_dlg.exec():
-            custom_x_dlg.x_ray_model.save_data()
-            job.result.after_preview_x_ray = True
-            new_job = ThreadedJob(
-                job.type,
-                job.description,
-                do_job,
-                (job.result,),
-                {},
-                Dispatcher(partial(done, gui, job_results, is_last_book)),
-                killable=False,
-            )
-            gui.job_manager.run_threaded_job(new_job)
-            previewed_x_ray = True
-
-    if not previewed_x_ray and device_connected(gui, job.result.book_fmt):
-        if not is_job_failed:
-            job_results.append(job.result)
-        if is_last_book:
-            SendFile(gui, job_results).send_files(None)
+    for job_data in job_data_list:
+        queue_job(job_data)
 
 
 def open_book_settings_dialog(gui: Any, config_path: Path) -> None:

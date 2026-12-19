@@ -4,6 +4,7 @@ import re
 import shutil
 import sqlite3
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
 from html import escape, unescape
 from pathlib import Path
@@ -112,8 +113,7 @@ class ParseJobData:
     book_settings: dict[str, str] = field(default_factory=dict)
     after_preview_x_ray: bool = False
     job_title: str = ""
-    device_book_path: Path | str = ""
-    is_temp_en_lang_book: bool = False
+    temporary_book: bool = False
 
 
 def do_job(
@@ -130,7 +130,6 @@ def do_job(
         if not en_book_path.exists():
             shutil.copy(data.book_path, en_book_path)
         data.book_path = str(en_book_path)
-        data.is_temp_en_lang_book = True
 
     get_asin_etc(data, set_en_lang=set_en_lang)
     data.plugin_path = get_plugin_path()
@@ -150,10 +149,8 @@ def do_job(
             new_epub_path.unlink(missing_ok=True)
         if data.after_preview_x_ray:
             new_epub_path.unlink(missing_ok=True)
-        data.create_x = data.create_x and not new_epub_path.exists()
-        data.create_ww = data.create_ww and not new_epub_path.exists()
-        if not new_epub_path.exists():
-            shutil.copy(data.book_path, new_epub_path)
+        if new_epub_path.is_file():
+            data.create_x = data.create_ww = False
         data.book_path = str(new_epub_path)
         if (
             data.create_ww
@@ -180,6 +177,7 @@ def do_job(
                 True, data.book_lang, prefs, notifications=notifications
             )
 
+    data.temporary_book = data.book_path != origin_book_path
     if not data.create_ww and not data.create_x:
         return data
 
@@ -192,11 +190,9 @@ def do_job(
     if notifications:
         notifications.put((0, "Creating files"))
 
-    copy_custom_x_pref = prefs["custom_entity_only"]
-    if data.after_preview_x_ray:
-        prefs["custom_entity_only"] = True
-    elif len(load_custom_x_desc(data.book_path)) == 0:
-        prefs["custom_entity_only"] = False
+    custom_entity_only = data.after_preview_x_ray or (
+        prefs["custom_entity_only"] and bool(load_custom_x_desc(data.book_path))
+    )
     restore_job_data = (
         data.create_x and prefs["preview_x_ray"] and not data.after_preview_x_ray
     )
@@ -219,7 +215,7 @@ def do_job(
         "python",
         str(data.plugin_path),
         json.dumps(asdict(data)),
-        dump_prefs(prefs),
+        dump_prefs(prefs, custom_entity_only=custom_entity_only),
     ]
     data.mi = copy_mi
     input_str = None
@@ -230,12 +226,19 @@ def do_job(
     if restore_job_data:
         data.mobi_html = copy_mobi_html
         data.kfx_json = copy_kfx_json
-    run_subprocess(args, input_str)
+    try:
+        if data.book_fmt == "EPUB":
+            shutil.copyfile(origin_book_path, data.book_path)
+        run_subprocess(args, input_str)
+    except Exception:
+        if data.book_fmt == "EPUB":
+            with suppress(OSError):
+                Path(data.book_path).unlink(missing_ok=True)
+        raise
 
-    prefs["custom_entity_only"] = copy_custom_x_pref
     if restore_job_data:
         data.book_path = origin_book_path
-        data.is_temp_en_lang_book = False
+        data.temporary_book = False
     return data
 
 

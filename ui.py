@@ -190,6 +190,8 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
 
 def done(gui, job_results, is_last_book, job):
     if job_failed(job, gui):
+        if job.result.book_fmt == "EPUB":
+            Path(job.result.book_path).unlink(missing_ok=True)
         return
 
     from .config import prefs

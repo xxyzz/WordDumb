@@ -149,7 +149,8 @@ def do_job(
             new_epub_path.unlink(missing_ok=True)
         data.create_x = data.create_x and not new_epub_path.exists()
         data.create_ww = data.create_ww and not new_epub_path.exists()
-        shutil.copy(data.book_path, new_epub_path)
+        if not new_epub_path.exists():
+            shutil.copy(data.book_path, new_epub_path)
         data.book_path = str(new_epub_path)
         if (
             data.create_ww

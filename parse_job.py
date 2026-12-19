@@ -113,7 +113,7 @@ class ParseJobData:
     after_preview_x_ray: bool = False
     job_title: str = ""
     device_book_path: Path | str = ""
-    is_temp_en_lang_book: bool = False
+    temporary_book: bool = False
 
 
 def do_job(
@@ -130,7 +130,6 @@ def do_job(
         if not en_book_path.exists():
             shutil.copy(data.book_path, en_book_path)
         data.book_path = str(en_book_path)
-        data.is_temp_en_lang_book = True
 
     get_asin_etc(data, set_en_lang=set_en_lang)
     data.plugin_path = get_plugin_path()
@@ -180,6 +179,7 @@ def do_job(
                 True, data.book_lang, prefs, notifications=notifications
             )
 
+    data.temporary_book = data.book_path != origin_book_path
     if not data.create_ww and not data.create_x:
         return data
 
@@ -235,7 +235,7 @@ def do_job(
     prefs["custom_entity_only"] = copy_custom_x_pref
     if restore_job_data:
         data.book_path = origin_book_path
-        data.is_temp_en_lang_book = False
+        data.temporary_book = False
     return data
 
 

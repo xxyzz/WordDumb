@@ -32,7 +32,7 @@ class SendFile:
             if job.failed:
                 return
             for job_data in self.job_data_list:
-                if job_data.book_fmt == "EPUB":
+                if job_data.book_fmt == "EPUB" and job_data.temporary_book:
                     Path(job_data.book_path).unlink(missing_ok=True)
             if self.is_mtp:
                 # https://github.com/kovidgoyal/calibre/blob/3eb69966563caf877d0e1f2819ddbf6599c35622/src/calibre/devices/mtp/driver.py#L462
@@ -52,7 +52,7 @@ class SendFile:
                     )
                 job_data.device_book_path = device_book_path
                 kindle_jobs.append(job_data)
-                if job_data.is_temp_en_lang_book:
+                if job_data.temporary_book:
                     Path(job_data.book_path).unlink(missing_ok=True)
         if len(kindle_jobs) > 0:
             self.move_files_to_kindle(kindle_jobs)

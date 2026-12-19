@@ -117,6 +117,8 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
     if not create_ww and not create_x:
         return
 
+    device_info = gui.device_manager.get_current_device_information()
+    library_id = gui.current_db.library_id
     show_book_settings = not (
         prefs["skip_book_settings_prompt"] or prefs["custom_entity_only"]
     )
@@ -199,7 +201,13 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
                 job_results.append(data)
         finally:
             pending_jobs -= 1
-            if pending_jobs == 0:
+            if (
+                pending_jobs == 0
+                and job_results
+                and device_info is not None
+                and gui.device_manager.get_current_device_information() is device_info
+                and gui.current_db.library_id == library_id
+            ):
                 books = [
                     data for data in job_results if device_connected(gui, data.book_fmt)
                 ]

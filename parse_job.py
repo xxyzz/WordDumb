@@ -113,7 +113,6 @@ class ParseJobData:
     book_settings: dict[str, str] = field(default_factory=dict)
     after_preview_x_ray: bool = False
     job_title: str = ""
-    device_book_path: Path | str = ""
     temporary_book: bool = False
 
 

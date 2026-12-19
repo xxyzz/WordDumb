@@ -148,10 +148,8 @@ def get_user_agent() -> str:
     return f"WordDumb/{'.'.join(map(str, VERSION))} ({GITHUB_URL})"
 
 
-def dump_prefs(prefs: Any) -> str:
-    prefs_dict = prefs.defaults
-    prefs_dict.update(prefs)
-    return json.dumps(prefs_dict)
+def dump_prefs(prefs: Any, **overrides: Any) -> str:
+    return json.dumps({**prefs.defaults, **prefs, **overrides})
 
 
 def spacy_model_name(lemma_lang: str, prefs: Prefs) -> str:

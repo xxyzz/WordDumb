@@ -192,11 +192,9 @@ def do_job(
     if notifications:
         notifications.put((0, "Creating files"))
 
-    copy_custom_x_pref = prefs["custom_entity_only"]
-    if data.after_preview_x_ray:
-        prefs["custom_entity_only"] = True
-    elif len(load_custom_x_desc(data.book_path)) == 0:
-        prefs["custom_entity_only"] = False
+    custom_entity_only = data.after_preview_x_ray or (
+        prefs["custom_entity_only"] and bool(load_custom_x_desc(data.book_path))
+    )
     restore_job_data = (
         data.create_x and prefs["preview_x_ray"] and not data.after_preview_x_ray
     )
@@ -219,7 +217,7 @@ def do_job(
         "python",
         str(data.plugin_path),
         json.dumps(asdict(data)),
-        dump_prefs(prefs),
+        dump_prefs(prefs, custom_entity_only=custom_entity_only),
     ]
     data.mi = copy_mi
     input_str = None
@@ -232,7 +230,6 @@ def do_job(
         data.kfx_json = copy_kfx_json
     run_subprocess(args, input_str)
 
-    prefs["custom_entity_only"] = copy_custom_x_pref
     if restore_job_data:
         data.book_path = origin_book_path
         data.temporary_book = False

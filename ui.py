@@ -189,15 +189,16 @@ def run(gui: Any, create_ww: bool, create_x: bool) -> None:
 
 
 def done(gui, job_results, is_last_book, job):
-    if job_failed(job, gui):
-        if job.result.book_fmt == "EPUB":
-            Path(job.result.book_path).unlink(missing_ok=True)
-        return
+    is_job_failed = job_failed(job, gui)
+    if is_job_failed and job.result.book_fmt == "EPUB":
+        Path(job.result.book_path).unlink(missing_ok=True)
 
     from .config import prefs
 
+    previewed_x_ray = False
     if (
-        job.result.create_x
+        not is_job_failed
+        and job.result.create_x
         and prefs["preview_x_ray"]
         and not job.result.after_preview_x_ray
     ):
@@ -213,12 +214,15 @@ def done(gui, job_results, is_last_book, job):
                 do_job,
                 (job.result,),
                 {},
-                Dispatcher(partial(done, gui, [], False)),
+                Dispatcher(partial(done, gui, job_results, is_last_book)),
                 killable=False,
             )
             gui.job_manager.run_threaded_job(new_job)
-    elif device_connected(gui, job.result.book_fmt):
-        job_results.append(job.result)
+            previewed_x_ray = True
+
+    if not previewed_x_ray and device_connected(gui, job.result.book_fmt):
+        if not is_job_failed:
+            job_results.append(job.result)
         if is_last_book:
             SendFile(gui, job_results).send_files(None)
 

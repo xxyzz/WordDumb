@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "POT-Creation-Date: 2026-06-01 02:38+0800\n"
-"PO-Revision-Date: 2026-06-01 02:38+0800\n"
+"PO-Revision-Date: 2026-12-29 01:15+0800\n"
 "Last-Translator: Peter Dave Hello <hsu@peterdavehello.org>\n"
 "Language-Team: \n"
 "Language: zh_TW\n"
@@ -63,6 +63,14 @@ msgid ""
 msgstr ""
 "出現次數少於此數值且沒有來自維基百科或其他 MediaWiki 伺服器描述的 X-Ray 實體"
 "會自動移除"
+
+#: config.py:126
+msgid "Skip Book settings prompt when generating X-Ray"
+msgstr "建立 X-Ray 時略過 [書籍設定] 提示"
+
+#: config.py:131
+msgid "Preview X-Ray entities"
+msgstr "預覽 X-Ray 實體"
 
 #: config.py:149
 msgid "Chinese Wikipedia variant"
@@ -324,6 +332,62 @@ msgstr "人物，包含虛構角色"
 msgid "Objects, vehicles, foods, etc. (not services)"
 msgstr "物品、車輛、食品等 (不含服務)"
 
+#: custom_x_ray.py:38
+msgid "Miscellaneous"
+msgstr "其他"
+
+#: custom_x_ray.py:40
+msgid "Personal possessive adjectives"
+msgstr "由人名衍生的所有格形容詞"
+
+#: custom_x_ray.py:41
+msgid "Individual or group"
+msgstr "個人或團體"
+
+#: custom_x_ray.py:42
+msgid "District/province or geographical location"
+msgstr "地區、省或其他地理位置"
+
+#: custom_x_ray.py:43
+msgid "Organization or enterprise"
+msgstr "組織或企業"
+
+#: custom_x_ray.py:44
+msgid "Event"
+msgstr "事件"
+
+#: custom_x_ray.py:45
+msgid "Geo-political entity, with a locative sense"
+msgstr "地緣政治實體（指地點）"
+
+#: custom_x_ray.py:46
+msgid "Geo-political entity, with an organisation sense"
+msgstr "地緣政治實體（指組織）"
+
+#: custom_x_ray.py:47
+msgid "Product"
+msgstr "產品"
+
+#: custom_x_ray.py:48
+msgid "Historical and geographical regions, natural structures"
+msgstr "歷史與地理區域、自然地貌"
+
+#: custom_x_ray.py:49
+msgid "Organizations, institutions, companies"
+msgstr "組織、機構、公司"
+
+#: custom_x_ray.py:51
+msgid "Geopolitical names"
+msgstr "地緣政治名稱"
+
+#: custom_x_ray.py:52
+msgid "Organization"
+msgstr "組織"
+
+#: custom_x_ray.py:53
+msgid "Well-known events and celebrations"
+msgstr "知名事件與慶典"
+
 #: custom_x_ray.py:41
 msgid "Book quote"
 msgstr "書中引文"
@@ -351,6 +415,10 @@ msgstr "新增"
 #: custom_x_ray.py:90
 msgid "Delete"
 msgstr "刪除"
+
+#: custom_x_ray.py:140
+msgid "Edit"
+msgstr "編輯"
 
 #: custom_x_ray.py:141 custom_x_ray.py:240
 msgid "Name"
@@ -380,6 +448,10 @@ msgstr "忽略"
 msgid "Add new X-Ray data"
 msgstr "新增 X-Ray 資料"
 
+#: custom_x_ray.py:312
+msgid "Edit X-Ray data"
+msgstr "編輯 X-Ray 資料"
+
 #: custom_x_ray.py:248
 msgid "NER label"
 msgstr "NER 標籤"
@@ -393,6 +465,16 @@ msgid ""
 "Leave this empty to use description from Wikipedia or other "
 "MediaWiki server"
 msgstr "留空則使用來自維基百科或其他 MediaWiki 伺服器的描述"
+
+#: error_dialogs.py:24
+msgid ""
+"Can't find uv. Please read the <a "
+"href='https://xxyzz.github.io/WordDumb/installation.html#install-"
+"uv'>document</a> of how to install uv."
+msgstr ""
+"找不到 uv。請參閱 <a "
+"href='https://xxyzz.github.io/WordDumb/installation.html#install-"
+"uv'>uv 安裝說明</a>。"
 
 #: error_dialogs.py:26
 msgid ""
@@ -432,6 +514,16 @@ msgstr ""
 "請安裝 <a href='https://support.microsoft.com/en-us/help/2977003/"
 "the-latest-supported-visual-c-downloads'>"
 "Visual C++ 2019 Redistributable</a>"
+
+#: error_dialogs.py:78
+msgid "Please install KFX Input plugin."
+msgstr "請安裝 KFX Input 外掛程式。"
+
+#: error_dialogs.py:82
+msgid ""
+"Please delete the dependency packages folder from the plugin settings "
+"window then try again."
+msgstr "請在外掛程式設定視窗中刪除相依套件資料夾，然後再試一次。"
 
 #: error_dialogs.py:81
 msgid "Download failed"
@@ -478,6 +570,14 @@ msgid ""
 msgstr ""
 "ISP 是否封鎖了 GitHub 或維基百科？可能需要繞過網路審查。"
 "請閱讀 <a href='{}'>calibre FAQ</a>。"
+
+#: error_dialogs.py:122
+msgid ""
+"An error occurred, please copy error message then report bug at <a "
+"href=\"https://github.com/xxyzz/WordDumb/issues\">GitHub</a>."
+msgstr ""
+"發生錯誤，請複製錯誤訊息後至 <a "
+"href=\"https://github.com/xxyzz/WordDumb/issues\">GitHub</a> 回報問題。"
 
 #: error_dialogs.py:158
 msgid ""

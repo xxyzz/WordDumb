@@ -1,6 +1,6 @@
 from calibre.customize import InterfaceActionBase
 
-VERSION = (3, 37, 1)
+VERSION = (3, 38, 0)
 
 
 class WordDumbDumb(InterfaceActionBase):

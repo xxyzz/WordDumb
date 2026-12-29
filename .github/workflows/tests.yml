@@ -58,7 +58,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: cmd
         run: |
-          choco install wget
+          choco install wget unzip
           wget -nv -O calibre.msi https://calibre-ebook.com/dist/win64
           start /wait msiexec.exe /i calibre.msi /quiet
           del calibre.msi

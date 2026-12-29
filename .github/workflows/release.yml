@@ -22,7 +22,6 @@ jobs:
           echo "run_id=$(gh run list \
             --workflow tests.yml \
             --commit ${{ github.sha }} \
-            --status success \
             --json databaseId \
             --jq '.[0].databaseId')" >> "$GITHUB_OUTPUT"
 

@@ -11,6 +11,7 @@ from calibre.library import db
 from calibre_plugins.worddumb.config import prefs
 from calibre_plugins.worddumb.parse_job import ParseJobData, do_job
 from convert import LIMIT
+from test_send_batch import TestSendBatch
 
 
 class TestDumbCode(unittest.TestCase):
@@ -137,7 +138,9 @@ class TestDumbCode(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    r = unittest.TextTestRunner(verbosity=2).run(
-        unittest.defaultTestLoader.loadTestsFromTestCase(TestDumbCode)
+    suite = unittest.TestSuite(
+        unittest.defaultTestLoader.loadTestsFromTestCase(case)
+        for case in (TestDumbCode, TestSendBatch)
     )
+    r = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(0 if r.wasSuccessful() else 1)

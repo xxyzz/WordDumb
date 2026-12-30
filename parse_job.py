@@ -4,6 +4,7 @@ import re
 import shutil
 import sqlite3
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
 from html import escape, unescape
 from pathlib import Path
@@ -118,11 +119,13 @@ def do_job(
     abort: Any = None,
     log: Any = None,
     notifications: Any = None,
+    batch_transfer: bool = False,
 ) -> ParseJobData:
     from .config import prefs
     from .metadata import get_asin_etc
 
     origin_book_path = data.book_path
+    create_ww = data.create_ww
     set_en_lang = data.create_ww and data.book_fmt != "EPUB" and data.book_lang != "en"
     if set_en_lang:
         en_book_path = Path(data.book_path)
@@ -149,9 +152,8 @@ def do_job(
             new_epub_path.unlink(missing_ok=True)
         if data.after_preview_x_ray:
             new_epub_path.unlink(missing_ok=True)
-        data.create_x = data.create_x and not new_epub_path.exists()
-        data.create_ww = data.create_ww and not new_epub_path.exists()
-        shutil.copy(data.book_path, new_epub_path)
+        if new_epub_path.is_file():
+            data.create_x = data.create_ww = False
         data.book_path = str(new_epub_path)
         if (
             data.create_ww
@@ -168,7 +170,7 @@ def do_job(
             data.after_preview_x_ray
             or not get_x_ray_path(data.asin, data.book_path).exists()
         )
-        if data.create_ww and (
+        if (data.create_ww or (batch_transfer and create_ww)) and (
             not kindle_db_path(data.plugin_path, data.book_lang, prefs).exists()
             or not get_wiktionary_klld_path(
                 data.plugin_path, data.book_lang, prefs
@@ -179,6 +181,9 @@ def do_job(
             )
 
     if not data.create_ww and not data.create_x:
+        # calibre retains job results, so free the parsed content to save memory
+        data.kfx_json = None
+        data.mobi_html = None
         return data
 
     install_deps(data.spacy_model, notifications)
@@ -228,9 +233,17 @@ def do_job(
     if restore_job_data:
         data.mobi_html = copy_mobi_html
         data.kfx_json = copy_kfx_json
-    run_subprocess(args, input_str)
-
-    prefs["custom_entity_only"] = copy_custom_x_pref
+    try:
+        if data.book_fmt == "EPUB":
+            shutil.copy(origin_book_path, data.book_path)
+        run_subprocess(args, input_str)
+    except Exception:
+        if data.book_fmt == "EPUB":
+            with suppress(OSError):
+                Path(data.book_path).unlink(missing_ok=True)
+        raise
+    finally:
+        prefs["custom_entity_only"] = copy_custom_x_pref
     if restore_job_data:
         data.book_path = origin_book_path
     return data
